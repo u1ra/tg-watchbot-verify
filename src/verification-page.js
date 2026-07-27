@@ -59,7 +59,7 @@ export function renderVerificationPage({
   <meta name="theme-color" content="#ffe9f4">
   <title>身份验证 · tg-watchbot</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/assets/verify.css">
+  <link rel="stylesheet" href="/assets/verify.css?v=20260727">
   <script src="https://telegram.org/js/telegram-web-app.js" defer></script>
   <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" defer></script>
   <script src="/assets/verify.js" defer></script>
@@ -211,7 +211,7 @@ export function renderUnavailablePage() {
   <meta name="theme-color" content="#ffe9f4">
   <title>验证入口不可用 · tg-watchbot</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/assets/verify.css">
+  <link rel="stylesheet" href="/assets/verify.css?v=20260727">
 </head>
 <body class="simple-page">
   <div class="sky" aria-hidden="true">
