@@ -1,3 +1,6 @@
 # 从 Cloudflare Dashboard → Turnstile → 对应 Widget 中复制。
 # 这是 secret，不是公开的 sitekey；不要提交真实值。
 TURNSTILE_SECRET_KEY="replace-with-your-turnstile-secret"
+
+# 可选但强烈建议。必须与 tg-watchbot 的 TURNSTILE_VERIFY_AUTH_TOKEN 完全相同。
+SITEVERIFY_AUTH_TOKEN="replace-with-a-random-shared-token"

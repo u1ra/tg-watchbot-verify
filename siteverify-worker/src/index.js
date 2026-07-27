@@ -30,8 +30,34 @@ function siteverifyError(code, status = 400) {
   );
 }
 
+function unauthorized() {
+  return jsonResponse(
+    {
+      success: false,
+      "error-codes": ["unauthorized"],
+    },
+    401,
+    { "WWW-Authenticate": 'Bearer realm="siteverify"' },
+  );
+}
+
 function methodNotAllowed() {
   return siteverifyError("method-not-allowed", 405);
+}
+
+async function hasValidAuthorization(request, env) {
+  const expectedToken = String(env.SITEVERIFY_AUTH_TOKEN || "").trim();
+  if (!expectedToken) return true;
+
+  const authorization = request.headers.get("Authorization") || "";
+  const match = /^Bearer ([^\s]+)$/.exec(authorization);
+  const providedToken = match ? match[1] : "";
+  const encoder = new TextEncoder();
+  const [providedHash, expectedHash] = await Promise.all([
+    crypto.subtle.digest("SHA-256", encoder.encode(providedToken)),
+    crypto.subtle.digest("SHA-256", encoder.encode(expectedToken)),
+  ]);
+  return crypto.subtle.timingSafeEqual(providedHash, expectedHash);
 }
 
 function normalizeHostname(value) {
@@ -284,6 +310,9 @@ export async function handleRequest(request, env, fetchImpl = fetch) {
   }
   if (request.method !== "POST") {
     return methodNotAllowed();
+  }
+  if (!(await hasValidAuthorization(request, env))) {
+    return unauthorized();
   }
 
   return verifyToken(request, env, fetchImpl);

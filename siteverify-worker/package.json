@@ -21,6 +21,9 @@
       "TURNSTILE_SECRET_KEY": {
         "description": "Turnstile Widget 的 secret key（不是公开的 sitekey）。只保存在此 Worker 的加密 Secret 中。"
       },
+      "SITEVERIFY_AUTH_TOKEN": {
+        "description": "可选但强烈建议：tg-watchbot 调用此 Worker 时使用的共享鉴权 token。必须与 tg-watchbot 的 TURNSTILE_VERIFY_AUTH_TOKEN 完全相同，并保存为加密 Secret。"
+      },
       "TURNSTILE_EXPECTED_HOSTNAME": {
         "description": "验证页面的正式 hostname，不含 https:// 和路径，例如 tg-watchbot-verify.example.workers.dev。"
       },

@@ -102,6 +102,14 @@ Cloudflare Dashboard（控制台）
 
 Secret Key（私密密钥）必须添加为加密的 **Secret（加密密钥）**，不要使用普通明文变量，也不要把它写进代码或 README（说明文档）。
 
+另外生成一个只供 tg-watchbot 调用 Siteverify Worker 使用的随机鉴权 Token（鉴权令牌）：
+
+```bash
+openssl rand -hex 32
+```
+
+把生成结果暂时保存在密码管理器中，后面要将同一个值分别填写为 Siteverify Worker 的 `SITEVERIFY_AUTH_TOKEN` 和 tg-watchbot 的 `TURNSTILE_VERIFY_AUTH_TOKEN`。它不是 Cloudflare 提供的 Turnstile secret，两者不要混用。
+
 ## 第一步：部署验证页面 Worker（验证页面云端程序，必须）
 
 [![部署验证页面 Worker](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/u1ra/tg-watchbot-verify)
@@ -139,6 +147,7 @@ https://tg-watchbot-verify.example.workers.dev
 | 名称 | 填写内容 |
 | --- | --- |
 | `TURNSTILE_SECRET_KEY` | Turnstile Widget（验证组件）的 secret（私密密钥），不是 sitekey（站点公钥） |
+| `SITEVERIFY_AUTH_TOKEN` | 前面生成的随机鉴权 Token；建议配置为加密 Secret，必须与 tg-watchbot 中的 `TURNSTILE_VERIFY_AUTH_TOKEN` 完全相同 |
 | `TURNSTILE_EXPECTED_HOSTNAME` | 验证页面地址的 hostname（主机名），不带 `https://` 和路径 |
 | `TURNSTILE_EXPECTED_ACTION` | `turnstile-spin-v1` |
 
@@ -168,6 +177,7 @@ https://tg-watchbot-siteverify.example.workers.dev
 | Mini App（小程序）公网根地址 | 第一步得到的验证页面地址 |
 | Turnstile Site Key（Turnstile 站点公钥） | 与第一步相同的 sitekey（站点公钥） |
 | Spin Siteverify Worker 地址（自动配置流程的服务端验证地址） | 第二步得到的 Siteverify（服务端验证）地址 |
+| Siteverify 鉴权 Token | 与第二步 `SITEVERIFY_AUTH_TOKEN` 完全相同的随机值 |
 | 预期 Hostname（主机名） | 验证页面地址的 hostname，不带 `https://` |
 | 预期 Action（动作标识） | `turnstile-spin-v1` |
 
@@ -175,8 +185,9 @@ https://tg-watchbot-siteverify.example.workers.dev
 
 - Mini App（小程序）地址不要附加 `/verify/telegram`。
 - Siteverify（服务端验证）地址不要附加 `/health`。
+- Siteverify Worker 配置了 `SITEVERIFY_AUTH_TOKEN` 后，tg-watchbot 必须同时配置相同的 `TURNSTILE_VERIFY_AUTH_TOKEN`，否则验证会失败。
 - 预期 Hostname（主机名）填验证页面的 hostname，不是 Tunnel（安全隧道）的 hostname。
-- sitekey（站点公钥）可以公开；secret（私密密钥）只能放在 Siteverify Worker（服务端验证云端程序）中。
+- sitekey（站点公钥）可以公开；Turnstile secret 和 Siteverify 鉴权 Token 都不能公开。
 
 ## Cloudflare Tunnel（安全隧道）怎么填
 
@@ -247,6 +258,7 @@ https://你的-siteverify-地址/health
 - 把 VPS（云服务器）IP（网络地址）或 `127.0.0.1` 填入 `TG_WATCHBOT_ORIGIN`。
 - 把 Tunnel（安全隧道）地址填入“预期 Hostname（主机名）”。
 - 把 sitekey（站点公钥）当成 secret（私密密钥）。
+- `SITEVERIFY_AUTH_TOKEN` 与 tg-watchbot 的 `TURNSTILE_VERIFY_AUTH_TOKEN` 不一致。
 - 在正式环境勾选“本地测试模式”。
 - 在地址后面多加 `/verify/telegram` 或 `/health`。
 
@@ -281,6 +293,7 @@ wrangler.jsonc             验证页面 Worker（云端程序）配置
 ## 安全提醒
 
 - 不要公开 Turnstile secret（私密密钥）。
+- 不要公开 `SITEVERIFY_AUTH_TOKEN` 或 `TURNSTILE_VERIFY_AUTH_TOKEN`。
 - 不要公开 Cloudflare API Token（接口令牌）、Tunnel 令牌（安全隧道令牌）和 Telegram Bot Token（机器人令牌）。
 - 不要在日志中记录 Telegram `initData`（初始化数据）、nonce（一次性随机值）或 Turnstile token（验证令牌）。
 - Tunnel（安全隧道）只用于连接 tg-watchbot，不要关闭 tg-watchbot WebUI（网页管理界面）自己的登录保护。
