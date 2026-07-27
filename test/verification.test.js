@@ -1,0 +1,207 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { forwardVerification } from "../functions/api/verify/turnstile.js";
+import { onRequestGet } from "../functions/verify/telegram.js";
+import {
+  escapeHtml,
+  isValidChallengeNonce,
+} from "../src/verification-page.js";
+
+const env = {
+  TG_WATCHBOT_ORIGIN: "https://bot.example.com",
+  TURNSTILE_EXPECTED_ACTION: "turnstile-spin-v1",
+  TURNSTILE_SITE_KEY: "1x00000000000000000000AA",
+};
+
+test("challenge nonce validation accepts only URL-safe bounded values", () => {
+  assert.equal(isValidChallengeNonce("abc_DEF-123"), true);
+  assert.equal(isValidChallengeNonce(""), false);
+  assert.equal(isValidChallengeNonce("a+b"), false);
+  assert.equal(isValidChallengeNonce("a".repeat(129)), false);
+});
+
+test("HTML escaping neutralizes data attribute injection", () => {
+  assert.equal(
+    escapeHtml('"><script>alert(1)</script>'),
+    "&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;",
+  );
+});
+
+test("verification page renders runtime configuration and security headers", async () => {
+  const response = await onRequestGet({
+    request: new Request(
+      "https://verify.example.com/verify/telegram?nonce=abc_DEF-123",
+    ),
+    env,
+  });
+  const html = await response.text();
+
+  assert.equal(response.status, 200);
+  assert.match(html, /data-nonce="abc_DEF-123"/);
+  assert.match(html, /data-action="turnstile-spin-v1"/);
+  assert.match(html, /data-sitekey="1x00000000000000000000AA"/);
+  assert.equal(response.headers.get("Cache-Control"), "no-store, max-age=0");
+  assert.match(
+    response.headers.get("Content-Security-Policy"),
+    /frame-ancestors https:\/\/web\.telegram\.org/,
+  );
+});
+
+test("verification page fails closed when configuration or nonce is invalid", async () => {
+  const response = await onRequestGet({
+    request: new Request(
+      "https://verify.example.com/verify/telegram?nonce=invalid%2Bnonce",
+    ),
+    env,
+  });
+
+  assert.equal(response.status, 503);
+  assert.match(await response.text(), /验证入口已失效/);
+});
+
+test("proxy validates form and forwards canonical fields to tg-watchbot", async () => {
+  let upstreamRequest;
+  const request = new Request(
+    "https://verify.example.com/api/verify/turnstile",
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
+      },
+      body: new URLSearchParams({
+        init_data: "query_id=123&user=%7B%22id%22%3A1%7D",
+        nonce: "abc_DEF-123",
+        "cf-turnstile-response": "turnstile-token",
+        ignored: "not-forwarded",
+      }),
+    },
+  );
+  const fetchMock = async (url, init) => {
+    upstreamRequest = { url, init };
+    return Response.json({ ok: true, question_sent: true });
+  };
+
+  const response = await forwardVerification(request, env, fetchMock);
+  const result = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(result, { ok: true, question_sent: true });
+  assert.equal(
+    upstreamRequest.url,
+    "https://bot.example.com/api/verify/turnstile",
+  );
+  assert.equal(upstreamRequest.init.redirect, "manual");
+  const forwarded = new URLSearchParams(upstreamRequest.init.body);
+  assert.equal(forwarded.get("nonce"), "abc_DEF-123");
+  assert.equal(forwarded.get("cf-turnstile-response"), "turnstile-token");
+  assert.equal(forwarded.has("ignored"), false);
+});
+
+test("proxy rejects malformed and oversized input before fetching", async () => {
+  let called = false;
+  const request = new Request(
+    "https://verify.example.com/api/verify/turnstile",
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: new URLSearchParams({
+        init_data: "valid",
+        nonce: "invalid+nonce",
+        "cf-turnstile-response": "token",
+      }),
+    },
+  );
+
+  const response = await forwardVerification(request, env, async () => {
+    called = true;
+    return Response.json({ ok: true });
+  });
+
+  assert.equal(response.status, 400);
+  assert.equal(called, false);
+  assert.deepEqual(await response.json(), {
+    ok: false,
+    error: "invalid-request",
+  });
+
+  const oversizedResponse = await forwardVerification(
+    new Request("https://verify.example.com/api/verify/turnstile", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        "Content-Length": "40001",
+      },
+      body: "x=1",
+    }),
+    env,
+    async () => {
+      called = true;
+      return Response.json({ ok: true });
+    },
+  );
+  assert.equal(oversizedResponse.status, 400);
+  assert.equal(called, false);
+});
+
+test("proxy fails closed for invalid upstream configuration", async () => {
+  const request = new Request(
+    "https://verify.example.com/api/verify/turnstile",
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: new URLSearchParams({
+        init_data: "valid",
+        nonce: "valid_nonce",
+        "cf-turnstile-response": "token",
+      }),
+    },
+  );
+  const response = await forwardVerification(request, {
+    ...env,
+    TG_WATCHBOT_ORIGIN: "http://internal.example.com",
+  });
+
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), {
+    ok: false,
+    error: "verification-unavailable",
+  });
+});
+
+test("proxy sanitizes tg-watchbot response fields", async () => {
+  const request = new Request(
+    "https://verify.example.com/api/verify/turnstile",
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: new URLSearchParams({
+        init_data: "valid",
+        nonce: "valid_nonce",
+        "cf-turnstile-response": "token",
+      }),
+    },
+  );
+  const response = await forwardVerification(request, env, async () =>
+    Response.json(
+      {
+        ok: false,
+        error: "turnstile-failed",
+        secret_debug_value: "must-not-leak",
+      },
+      { status: 400 },
+    ),
+  );
+
+  assert.equal(response.status, 400);
+  assert.deepEqual(await response.json(), {
+    ok: false,
+    error: "turnstile-failed",
+  });
+});

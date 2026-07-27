@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "include": [
+    "/verify/telegram",
+    "/api/verify/turnstile"
+  ],
+  "exclude": []
+}
