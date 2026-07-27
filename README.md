@@ -24,6 +24,69 @@ Telegram 验证按钮
 
 本 Worker 只托管界面并将验证请求转发到固定的 tg-watchbot 地址。Telegram `initData` 验签、nonce 防重放、Turnstile 服务端校验和算数题状态仍由 tg-watchbot 负责。
 
+## 部署实践总结（脱敏）
+
+下面是一次完整部署沟通整理，所有域名均为示例，未包含真实 IP、域名、账号、Tunnel 令牌、sitekey 或 secret。
+
+### 最终架构
+
+```text
+Telegram Mini App
+  → https://verify.example.com
+      验证页面 Worker：展示 Turnstile，并代理固定验证接口
+  → https://bot-api.example.com
+      Cloudflare Tunnel 公网 hostname
+  → http://127.0.0.1:8765
+      VPS 上的 tg-watchbot
+  → https://siteverify.example.workers.dev
+      独立 Siteverify Worker：安全保存 Turnstile secret
+  → Cloudflare Turnstile Siteverify
+  → tg-watchbot 发送 Telegram 算数题
+```
+
+这里选择 **Workers + Static Assets**，而不是纯 Pages，是因为验证页不仅包含静态资源，还需要运行时变量注入、动态路由和到 tg-watchbot 的请求代理。两个 Worker 可以放在同一个仓库中独立部署，不需要维护两套源码仓库。
+
+### 三个地址不要混用
+
+| 地址 | 脱敏示例 | 用途 |
+| --- | --- | --- |
+| 验证页面 Worker | `https://verify.example.com` | Telegram Mini App 公网地址，也是 Turnstile token 的 hostname |
+| tg-watchbot Tunnel | `https://bot-api.example.com` | 填入验证页面 Worker 的 `TG_WATCHBOT_ORIGIN` |
+| Siteverify Worker | `https://siteverify.example.workers.dev` | 填入 tg-watchbot 的“Spin Siteverify Worker 地址” |
+
+生产部署的 `TG_WATCHBOT_ORIGIN` 不能填写 `127.0.0.1`、VPS 原始 IP 或 Siteverify Worker 地址。它应填写 Cloudflare Tunnel 分配或绑定的 HTTPS hostname；Tunnel 再把请求转发到 VPS 上的 `127.0.0.1:8765`。采用 Tunnel 后，通常不需要为了此链路额外安装 Nginx/Caddy，也不需要向公网开放 `8765` 端口。
+
+如果 `cloudflared` 运行在 Docker 容器中，容器内的 `127.0.0.1` 指向 **cloudflared 容器自身**，并不指向 VPS 宿主机。此时应根据部署方式使用 Linux host 网络、`host.docker.internal`/host-gateway，或把 cloudflared 与 tg-watchbot 放入同一个 Docker 网络并使用服务名访问。
+
+### 配置对照
+
+| 配置位置 | 字段 | 脱敏示例/说明 |
+| --- | --- | --- |
+| 验证页面 Worker | `TG_WATCHBOT_ORIGIN` | `https://bot-api.example.com` |
+| 验证页面 Worker | `TURNSTILE_SITE_KEY` | Turnstile Widget 的公开 sitekey |
+| 验证页面 Worker | `TURNSTILE_EXPECTED_ACTION` | `turnstile-spin-v1` |
+| Siteverify Worker | `TURNSTILE_SECRET_KEY` | 同一个 Widget 的 secret，只能保存为加密 Secret |
+| Siteverify Worker | `TURNSTILE_EXPECTED_HOSTNAME` | `verify.example.com`，不含协议和路径 |
+| Siteverify Worker | `TURNSTILE_EXPECTED_ACTION` | `turnstile-spin-v1` |
+| tg-watchbot | Mini App 公网根地址 | `https://verify.example.com`，不要附加 `/verify/telegram` |
+| tg-watchbot | Spin Siteverify Worker 地址 | `https://siteverify.example.workers.dev`，不要附加 `/health` |
+| tg-watchbot | 预期 Hostname | `verify.example.com`，必须与 Siteverify 返回值一致 |
+| tg-watchbot | 预期 Action | `turnstile-spin-v1` |
+
+生产环境中 Siteverify Worker 地址不能留空。验证页面 Worker 和 Siteverify Worker 是两个不同服务：前者可以持有公开 sitekey，后者才可以持有 secret。tg-watchbot 不需要保存 Turnstile secret。
+
+### 部署验收
+
+完成配置后依次检查：
+
+1. Siteverify Worker 的 `GET /health` 返回 HTTP `200` 和 `"ok": true`。
+2. Siteverify Worker 根路径的普通 `GET` 返回 HTTP `405`，表示仅允许验证用的 `POST`，这是预期行为。
+3. 向根路径提交无效测试 token 时返回 HTTP `200` 和 `invalid-input-response`；如果返回 `siteverify-not-configured`、`invalid-input-secret` 或 HTTP `5xx`，需要检查变量、secret 或上游连通性。
+4. 验证页面 Worker 能通过 Tunnel 请求 tg-watchbot 的 `/api/verify/turnstile`，不出现 `502`。
+5. 最后从 Telegram 发起一次真实验证，确认 Siteverify 响应中的 hostname/action、一次性 nonce 和后续算数题完整通过。
+
+启用生产验证前保持 `TURNSTILE_TEST_MODE=false`。不要把 Turnstile secret、Cloudflare API Token、Tunnel 令牌、Telegram Bot Token 或真实用户 `initData` 写入 README、Git、截图和日志。
+
 ## 一键部署到 Cloudflare Workers（推荐）
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/u1ra/tg-watchbot-verify)
