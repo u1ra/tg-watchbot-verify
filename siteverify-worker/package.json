@@ -1,0 +1,32 @@
+{
+  "name": "tg-watchbot-siteverify",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "dev": "wrangler dev",
+    "test": "node --test",
+    "types": "wrangler types",
+    "deploy": "wrangler deploy",
+    "deploy:dry-run": "wrangler deploy --dry-run"
+  },
+  "devDependencies": {
+    "wrangler": "^4.114.0"
+  },
+  "cloudflare": {
+    "bindings": {
+      "TURNSTILE_SECRET_KEY": {
+        "description": "Turnstile Widget 的 secret key（不是公开的 sitekey）。只保存在此 Worker 的加密 Secret 中。"
+      },
+      "TURNSTILE_EXPECTED_HOSTNAME": {
+        "description": "验证页面的正式 hostname，不含 https:// 和路径，例如 tg-watchbot-verify.example.workers.dev。"
+      },
+      "TURNSTILE_EXPECTED_ACTION": {
+        "description": "必须与验证页面及 tg-watchbot 一致，默认 turnstile-spin-v1。"
+      }
+    }
+  }
+}

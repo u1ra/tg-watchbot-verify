@@ -4,11 +4,11 @@
 
 <p align="center">
   <a href="https://deploy.workers.cloudflare.com/?url=https://github.com/u1ra/tg-watchbot-verify">
-    <img src="https://deploy.workers.cloudflare.com/button" alt="Deploy to Cloudflare">
+    <img src="https://deploy.workers.cloudflare.com/button" alt="部署验证页面">
   </a>
 </p>
 
-> **推荐使用 Cloudflare Workers 部署。** 本项目既有静态页面，也有动态配置注入和验证请求代理；Workers Static Assets 可以在同一个 Worker 中托管资源及处理 API 路由。上方是 Cloudflare 官方的一键部署按钮。
+> **推荐使用 Cloudflare Workers 部署。** 本项目既有静态页面，也有动态配置注入和验证请求代理；Workers Static Assets 可以在同一个 Worker 中托管资源及处理 API 路由。仓库同时提供独立 Siteverify Worker，无需另开仓库。
 
 验证链路：
 
@@ -18,7 +18,7 @@ Telegram 验证按钮
   → Turnstile 获取一次性 token
   → Cloudflare Worker /api/verify/turnstile
   → tg-watchbot /api/verify/turnstile
-  → Spin Siteverify Worker
+  → Siteverify Worker
   → Telegram 算数题
 ```
 
@@ -44,6 +44,26 @@ https://tg-watchbot-verify.<你的 Workers 子域>.workers.dev
 ```
 
 也可以在 Cloudflare Dashboard 的 Worker 设置中绑定自定义域名。
+
+## 一键部署 Siteverify Worker
+
+[![Deploy Siteverify Worker to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/u1ra/tg-watchbot-verify/tree/main/siteverify-worker)
+
+这是第二个独立 Worker，只负责保存 Turnstile secret 并调用 Cloudflare Siteverify。点击按钮后填写：
+
+| 变量/Secret | 示例 | 说明 |
+| --- | --- | --- |
+| `TURNSTILE_SECRET_KEY` | `0x4AAAA...` | Turnstile Widget 的 secret key，不是公开 sitekey |
+| `TURNSTILE_EXPECTED_HOSTNAME` | `tg-watchbot-verify.example.workers.dev` | 上一节部署的验证页面 hostname，不含协议和路径 |
+| `TURNSTILE_EXPECTED_ACTION` | `turnstile-spin-v1` | 与验证页面、tg-watchbot 保持一致 |
+
+部署后将它的 HTTPS 根地址填入 tg-watchbot WebUI 的 **Spin Siteverify Worker 地址**，例如：
+
+```text
+https://tg-watchbot-siteverify.<你的 Workers 子域>.workers.dev
+```
+
+不要填验证页面 Worker 的地址，也不要附加 `/health`。详细说明见 [`siteverify-worker/README.md`](./siteverify-worker/README.md)。
 
 ## 使用 Wrangler 手动部署
 
@@ -94,7 +114,7 @@ npm run types
 
 - Worker 正式域名：`https://verify.example.com`
 - tg-watchbot 公网地址：`https://bot-api.example.com`
-- Spin Worker：`https://turnstile-siteverify-example.workers.dev`
+- Siteverify Worker：`https://tg-watchbot-siteverify-example.workers.dev`
 
 tg-watchbot 的 `.env` 应配置为：
 
@@ -103,7 +123,7 @@ BOT_VERIFICATION_ENABLED=true
 BOT_VERIFICATION_PUBLIC_BASE_URL=https://verify.example.com
 
 TURNSTILE_SITE_KEY=<与本 Worker 相同的正式 sitekey>
-TURNSTILE_VERIFY_ENDPOINT=https://turnstile-siteverify-example.workers.dev
+TURNSTILE_VERIFY_ENDPOINT=https://tg-watchbot-siteverify-example.workers.dev
 TURNSTILE_EXPECTED_HOSTNAME=verify.example.com
 TURNSTILE_EXPECTED_ACTION=turnstile-spin-v1
 TURNSTILE_TEST_MODE=false
@@ -115,8 +135,8 @@ TURNSTILE_TEST_MODE=false
 - Turnstile widget 的允许 hostname 必须包含 Worker 的 `workers.dev` hostname 或正式自定义域名。
 - `TURNSTILE_EXPECTED_HOSTNAME` 应填写验证 Worker 的正式 hostname，而不是 tg-watchbot API 的 hostname。
 - tg-watchbot 的 `/api/verify/turnstile` 必须能被 Worker 访问。建议通过反向代理或 Cloudflare Tunnel 只公开此接口和必要的健康检查，不要暴露未加固的管理面板。
-- Turnstile secret 只保存在 Spin Siteverify Worker 中，不能写进本仓库、本 Worker 的变量、前端 HTML 或 tg-watchbot `.env`。
-- 启用真实用户验证前，应确认正式域名、sitekey、Spin Worker URL、hostname 和 action 全部一致，并保持 `TURNSTILE_TEST_MODE=false`。
+- Turnstile secret 只保存在 Siteverify Worker 的加密 Secret 中，不能写进验证页面 Worker、前端 HTML 或 tg-watchbot `.env`。
+- 启用真实用户验证前，应确认正式域名、sitekey、Siteverify Worker URL、hostname 和 action 全部一致，并保持 `TURNSTILE_TEST_MODE=false`。
 
 ## 项目结构
 
@@ -129,6 +149,7 @@ src/
   verification-page.js     # HTML 模板、输入校验和动态响应安全头
 test/
   verification.test.js     # Node 内置测试
+siteverify-worker/          # 可独立一键部署的 Turnstile Siteverify Worker
 wrangler.jsonc             # Worker、Static Assets、变量与可观测性配置
 ```
 
@@ -146,4 +167,5 @@ wrangler.jsonc             # Worker、Static Assets、变量与可观测性配�
 
 - [Cloudflare Workers Static Assets](https://developers.cloudflare.com/workers/static-assets/)
 - [Deploy to Cloudflare 按钮](https://developers.cloudflare.com/workers/platform/deploy-buttons/)
+- [Turnstile 服务端验证](https://developers.cloudflare.com/turnstile/get-started/server-side-validation/)
 - [从 Pages 迁移到 Workers](https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/)

@@ -1,0 +1,30 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "tg-watchbot-siteverify",
+  "main": "./src/index.js",
+  "compatibility_date": "2026-07-27",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "workers_dev": true,
+  "preview_urls": true,
+  "keep_vars": true,
+  "vars": {
+    // 必须改成验证页面的正式 hostname，不含协议和路径。
+    // 留空时 Worker 会失败关闭，不会接受任何 Turnstile token。
+    "TURNSTILE_EXPECTED_HOSTNAME": "",
+    "TURNSTILE_EXPECTED_ACTION": "turnstile-spin-v1"
+  },
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1,
+      "invocation_logs": true
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.01
+    }
+  }
+}
