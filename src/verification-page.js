@@ -56,7 +56,7 @@ export function renderVerificationPage({
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#0b1220">
+  <meta name="theme-color" content="#ffe9f4">
   <title>身份验证 · tg-watchbot</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/assets/verify.css">
@@ -65,8 +65,24 @@ export function renderVerificationPage({
   <script src="/assets/verify.js" defer></script>
 </head>
 <body>
-  <div class="ambient ambient-one" aria-hidden="true"></div>
-  <div class="ambient ambient-two" aria-hidden="true"></div>
+  <div class="sky" aria-hidden="true">
+    <div class="cloud cloud-one"></div>
+    <div class="cloud cloud-two"></div>
+    <span class="star"></span>
+    <span class="star"></span>
+    <span class="star"></span>
+    <span class="star"></span>
+    <span class="star"></span>
+    <span class="star"></span>
+    <span class="petal"></span>
+    <span class="petal"></span>
+    <span class="petal"></span>
+    <span class="petal"></span>
+    <span class="petal"></span>
+    <span class="petal"></span>
+    <span class="petal"></span>
+    <span class="petal"></span>
+  </div>
 
   <main
     class="verify-shell"
@@ -110,17 +126,30 @@ export function renderVerificationPage({
       </div>
 
       <div class="hero-icon" aria-hidden="true">
-        <svg viewBox="0 0 64 64" role="img">
-          <path class="shield-fill" d="M32 5 53 13v16c0 14-8.9 24-21 30C19.9 53 11 43 11 29V13L32 5Z"/>
-          <path class="shield-line" d="m22.5 31 6.2 6.2 13.8-14"/>
+        <svg viewBox="0 0 96 96" role="img">
+          <path class="mascot-ear" d="M27 40 20 14l22 12Z"/>
+          <path class="mascot-ear-inner" d="M28 32l-3-12 11 6Z"/>
+          <path class="mascot-ear" d="M69 40 76 14 54 26Z"/>
+          <path class="mascot-ear-inner" d="M68 32l3-12-11 6Z"/>
+          <circle class="mascot-face" cx="48" cy="54" r="27"/>
+          <ellipse class="mascot-blush" cx="33" cy="61" rx="5" ry="3.2"/>
+          <ellipse class="mascot-blush" cx="63" cy="61" rx="5" ry="3.2"/>
+          <path class="mascot-eye" d="M35 52a4 4 0 0 1 8 0"/>
+          <path class="mascot-eye" d="M53 52a4 4 0 0 1 8 0"/>
+          <path class="mascot-mouth" d="M44 60q4 4.5 8 0"/>
+          <path class="mascot-spark" d="m48 22 1.6 3.6 3.6 1.6-3.6 1.6L48 32.4l-1.6-3.6-3.6-1.6 3.6-1.6Z"/>
+          <circle class="badge" cx="71" cy="72" r="13"/>
+          <path class="badge-check" d="m65 72 4 4 8-8.5"/>
         </svg>
+        <span class="hero-spark spark-one"></span>
+        <span class="hero-spark spark-two"></span>
       </div>
 
       <div class="heading">
         <p class="eyebrow">第 1 / 2 步</p>
-        <h1 id="page-title">确认你是真人</h1>
+        <h1 id="page-title">确认你是人类小伙伴</h1>
         <p class="intro" id="intro-copy">
-          完成 Cloudflare 验证后，我们会回到 Telegram 继续最后一步。
+          完成下方验证后，我们就会回到 Telegram 继续最后一步啦 ♪
         </p>
       </div>
 
@@ -179,13 +208,32 @@ export function renderUnavailablePage() {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#ffe9f4">
   <title>验证入口不可用 · tg-watchbot</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/assets/verify.css">
 </head>
 <body class="simple-page">
+  <div class="sky" aria-hidden="true">
+    <div class="cloud cloud-one"></div>
+    <div class="cloud cloud-two"></div>
+    <span class="star"></span>
+    <span class="star"></span>
+    <span class="star"></span>
+    <span class="petal"></span>
+    <span class="petal"></span>
+    <span class="petal"></span>
+    <span class="petal"></span>
+  </div>
   <main class="simple-card">
-    <span class="error-symbol" aria-hidden="true">!</span>
+    <span class="error-symbol" aria-hidden="true">
+      <svg viewBox="0 0 48 48" role="img">
+        <path class="sad-face" d="M24 5a19 19 0 1 0 0 38 19 19 0 0 0 0-38Z"/>
+        <path class="sad-eye" d="M14 21a3 3 0 0 1 6 0"/>
+        <path class="sad-eye" d="M28 21a3 3 0 0 1 6 0"/>
+        <path class="sad-mouth" d="M17 33q7-6 14 0"/>
+      </svg>
+    </span>
     <p class="eyebrow">链接不可用</p>
     <h1>验证入口已失效</h1>
     <p>请返回 Telegram，与机器人重新对话并使用最新的“开始人机验证”按钮。</p>
