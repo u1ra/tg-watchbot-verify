@@ -3,6 +3,22 @@ import test from "node:test";
 
 import { handleRequest } from "../src/index.js";
 
+if (typeof crypto.subtle.timingSafeEqual !== "function") {
+  Object.defineProperty(crypto.subtle, "timingSafeEqual", {
+    configurable: true,
+    value(left, right) {
+      const leftBytes = new Uint8Array(left);
+      const rightBytes = new Uint8Array(right);
+      if (leftBytes.byteLength !== rightBytes.byteLength) return false;
+      let difference = 0;
+      for (let index = 0; index < leftBytes.byteLength; index += 1) {
+        difference |= leftBytes[index] ^ rightBytes[index];
+      }
+      return difference === 0;
+    },
+  });
+}
+
 const env = {
   TURNSTILE_SECRET_KEY: "test-secret",
   TURNSTILE_EXPECTED_HOSTNAME: "verify.example.com",
@@ -33,6 +49,73 @@ test("health endpoint reports service status without configuration data", async 
     version: "1.0.0",
   });
   assert.equal(response.headers.get("Cache-Control"), "no-store, max-age=0");
+});
+
+test("optional bearer authentication protects verification routes", async () => {
+  const protectedEnv = {
+    ...env,
+    SITEVERIFY_AUTH_TOKEN: "shared-siteverify-token",
+  };
+  let upstreamCalls = 0;
+  const fetchMock = async () => {
+    upstreamCalls += 1;
+    return Response.json({
+      success: true,
+      hostname: "verify.example.com",
+      action: "turnstile-spin-v1",
+      "error-codes": [],
+    });
+  };
+
+  for (const authorization of [
+    undefined,
+    "Basic shared-siteverify-token",
+    "Bearer wrong-token",
+  ]) {
+    const headers = authorization
+      ? { Authorization: authorization }
+      : undefined;
+    const response = await handleRequest(
+      verificationRequest(
+        { token: "test-token" },
+        { headers },
+      ),
+      protectedEnv,
+      fetchMock,
+    );
+    assert.equal(response.status, 401);
+    assert.equal(
+      response.headers.get("WWW-Authenticate"),
+      'Bearer realm="siteverify"',
+    );
+    assert.deepEqual(await response.json(), {
+      success: false,
+      "error-codes": ["unauthorized"],
+    });
+  }
+  assert.equal(upstreamCalls, 0);
+
+  const authorized = await handleRequest(
+    verificationRequest(
+      { token: "test-token" },
+      { headers: { Authorization: "Bearer shared-siteverify-token" } },
+    ),
+    protectedEnv,
+    fetchMock,
+  );
+  assert.equal(authorized.status, 200);
+  assert.equal((await authorized.json()).success, true);
+  assert.equal(upstreamCalls, 1);
+});
+
+test("health endpoint stays public when bearer authentication is enabled", async () => {
+  const response = await handleRequest(
+    new Request("https://siteverify.example.com/health"),
+    { ...env, SITEVERIFY_AUTH_TOKEN: "shared-siteverify-token" },
+  );
+
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).ok, true);
 });
 
 test("fails closed when the secret, hostname, or action is missing", async () => {
