@@ -11,10 +11,10 @@
 
 ## 开始前需要准备
 
+- 一个 Cloudflare 账号。
 - 一个正在运行的 tg-watchbot。
 - 一个 Cloudflare Tunnel 公网地址，用来连接 tg-watchbot。
-- 一个 Cloudflare Turnstile Widget。
-- Turnstile Widget 的 sitekey 和 secret。
+- 准备给验证页面使用的 hostname。
 
 下面统一使用这些示例地址：
 
@@ -25,6 +25,49 @@ Siteverify：https://siteverify.example.workers.dev
 ```
 
 请换成你自己的地址。不要把真实 secret、API Token、Tunnel 令牌或 Bot Token 写进 Git。
+
+## 创建 Cloudflare Turnstile Widget（必须）
+
+Cloudflare Turnstile 是一个有免费方案的人机验证服务，可以帮助拦截脚本和机器人提交。大多数用户只需等待自动检查，Cloudflare 认为有需要时才会要求用户进行操作。
+
+Turnstile 能减少自动化滥用，但没有任何人机验证可以保证百分之百无法绕过，所以本项目还会在服务端检查 token、hostname 和 action。
+
+创建方法：
+
+1. 打开 [Cloudflare Dashboard](https://dash.cloudflare.com/)。
+2. 进入 **Turnstile**。
+3. 点击 **Add widget**。
+4. Widget 名称可以填写 `tg-watchbot-verify`。
+5. Hostname 填验证页面 Worker 最终使用的 hostname，例如：
+
+   ```text
+   tg-watchbot-verify.example.workers.dev
+   ```
+
+   不要填写 `https://`，也不要填写 Tunnel 或 Siteverify Worker 的 hostname。
+
+6. Widget Mode 选择 **Managed**。
+7. Pre-clearance 保持关闭。
+8. 点击 **Create**，保存好页面显示的 Site Key 和 Secret Key。
+
+两个 Key 的用途不同：
+
+| Key | 是否可以公开 | 填写位置 |
+| --- | --- | --- |
+| Site Key（sitekey） | 可以公开 | 验证页面 Worker 和 tg-watchbot WebUI |
+| Secret Key（secret） | 不可以公开 | 只放在 Siteverify Worker 的 `TURNSTILE_SECRET_KEY` |
+
+一键部署时，Cloudflare 会让你填写下面步骤中的变量。如果部署后需要修改，可以进入：
+
+```text
+Cloudflare Dashboard
+→ Workers 和 Pages
+→ 选择对应的 Worker
+→ Settings
+→ Variables and Secrets
+```
+
+Secret Key 必须添加为加密的 **Secret**，不要使用普通明文变量，也不要把它写进代码或 README。
 
 ## 第一步：部署验证页面 Worker（必须）
 
@@ -209,4 +252,5 @@ wrangler.jsonc             验证页面 Worker 配置
 
 - [Cloudflare Workers](https://developers.cloudflare.com/workers/)
 - [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/)
+- [创建和管理 Turnstile Widget](https://developers.cloudflare.com/turnstile/get-started/widget-management/dashboard/)
 - [Turnstile 服务端验证](https://developers.cloudflare.com/turnstile/get-started/server-side-validation/)
