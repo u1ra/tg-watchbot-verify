@@ -1,50 +1,60 @@
 # tg-watchbot Siteverify Worker
 
-供 [tg-watchbot](https://github.com/u1ra/tg-watchbot) 调用的独立 Cloudflare Turnstile Siteverify Worker。
+这是 tg-watchbot 正式验证必须使用的第二个 Cloudflare Worker。
 
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/u1ra/tg-watchbot-verify/tree/main/siteverify-worker)
+它负责保存 Turnstile secret，并向 Cloudflare 检查用户提交的 token。它不能代替验证页面 Worker，两个 Worker 都要部署。
 
-## 一键部署
+## 一键部署（必须）
 
-点击上方按钮后填写：
+[![部署 Siteverify Worker](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/u1ra/tg-watchbot-verify/tree/main/siteverify-worker)
 
-| 绑定 | 示例 | 说明 |
-| --- | --- | --- |
-| `TURNSTILE_SECRET_KEY` | `0x4AAAA...` | 对应 Turnstile Widget 的 **secret key**，不是公开 sitekey |
-| `TURNSTILE_EXPECTED_HOSTNAME` | `tg-watchbot-verify.example.workers.dev` | 验证页面正式 hostname，不含协议和路径 |
-| `TURNSTILE_EXPECTED_ACTION` | `turnstile-spin-v1` | 与验证页面、tg-watchbot 保持一致 |
+部署时填写：
 
-部署完成后会获得类似：
+| 名称 | 填写内容 |
+| --- | --- |
+| `TURNSTILE_SECRET_KEY` | Turnstile Widget 的 secret，不是 sitekey |
+| `TURNSTILE_EXPECTED_HOSTNAME` | 验证页面 Worker 的 hostname，不带 `https://` 和路径 |
+| `TURNSTILE_EXPECTED_ACTION` | `turnstile-spin-v1` |
+
+例如验证页面地址是：
 
 ```text
-https://tg-watchbot-siteverify.<你的 Workers 子域>.workers.dev
+https://tg-watchbot-verify.example.workers.dev
 ```
 
-将完整的 HTTPS 根地址填入 tg-watchbot WebUI 的 **Spin Siteverify Worker 地址**。不要附加 `/health`；根路径和 `/siteverify` 都可以接收验证请求。
+那么 `TURNSTILE_EXPECTED_HOSTNAME` 填：
 
-健康检查：
-
-```bash
-curl https://tg-watchbot-siteverify.<你的 Workers 子域>.workers.dev/health
+```text
+tg-watchbot-verify.example.workers.dev
 ```
 
-## 手动部署
+部署完成后，把得到的完整 HTTPS 地址填入 tg-watchbot WebUI 的“Spin Siteverify Worker 地址”：
 
-```bash
-npm install
-cp .dev.vars.example .dev.vars
-# 编辑 .dev.vars，填入真实 TURNSTILE_SECRET_KEY
-# 编辑 wrangler.jsonc，填入正式 TURNSTILE_EXPECTED_HOSTNAME
-npm test
-npm run deploy
+```text
+https://tg-watchbot-siteverify.example.workers.dev
 ```
 
-也可以先部署代码，再通过 Dashboard 设置 `TURNSTILE_EXPECTED_HOSTNAME`、`TURNSTILE_EXPECTED_ACTION`，并将 `TURNSTILE_SECRET_KEY` 添加为加密 Secret。
+不要在地址后面添加 `/health`。
 
-## 接口
+## 检查是否成功
 
-- `POST /`：兼容 tg-watchbot 当前的 URL 编码请求。
-- `POST /siteverify`：与根路径相同的别名。
-- `GET /health`：不暴露配置或 secret 的健康检查。
+打开：
 
-Worker 接受 `token`、`cf-turnstile-response` 或 `response` 字段，调用 Cloudflare 官方 Siteverify，并在返回成功前再次核验 hostname 与 action。它不设置 CORS，设计用途是 tg-watchbot 服务端调用，不应由浏览器直接调用。
+```text
+https://你的-siteverify-地址/health
+```
+
+正常会返回：
+
+```json
+{"ok":true,"service":"tg-watchbot-siteverify","version":"1.0.0"}
+```
+
+直接打开 Worker 根地址时返回 `405` 是正常的。根地址只接收 tg-watchbot 发出的 POST 请求。
+
+## 注意
+
+- secret 只能保存在这个 Worker 的加密 Secret 中。
+- 不要把 secret 写进代码、README、Git 或 tg-watchbot 配置。
+- 这个 Worker 不需要设置 `TG_WATCHBOT_ORIGIN`。
+- 最后仍需从 Telegram 完成一次真实验证，才能确认 hostname 和 action 完全正确。
