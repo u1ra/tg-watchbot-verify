@@ -4,6 +4,8 @@
 
 它负责保存 Turnstile secret（私密密钥），并向 Cloudflare 检查用户提交的 token（验证令牌）。它不能代替验证页面 Worker（验证页面云端程序），两个 Worker 都要部署。
 
+2026-07-27 安全更新：本 Worker 支持可选的 `SITEVERIFY_AUTH_TOKEN` Bearer 鉴权。正式环境建议启用，并在 tg-watchbot 中以 `TURNSTILE_VERIFY_AUTH_TOKEN` 配置相同值；健康检查端点继续公开。
+
 ## 一键部署 Siteverify Worker（服务端验证云端程序，必须）
 
 [![部署 Siteverify Worker](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/u1ra/tg-watchbot-verify/tree/main/siteverify-worker)

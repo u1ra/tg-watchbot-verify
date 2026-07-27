@@ -9,6 +9,14 @@
 
 **两个都必须部署，少一个都无法完成正式验证。**
 
+## 本轮安全与测试更新（2026-07-27）
+
+- Siteverify Worker 新增可选 Bearer 鉴权，配置 `SITEVERIFY_AUTH_TOKEN` 后只接受携带相同 Token 的 tg-watchbot 请求。
+- tg-watchbot 使用另一个变量名 `TURNSTILE_VERIFY_AUTH_TOKEN` 保存并发送同一个值；它与 Turnstile 的 `TURNSTILE_SECRET_KEY` 是两种不同密钥，不能混用。
+- Token 比较使用固定长度摘要和常量时间比较；鉴权失败返回 `401 Unauthorized`，`/health` 与 `/healthz` 仍保持公开。
+- 未配置共享鉴权 Token 时保持旧部署行为，便于平滑升级；正式环境强烈建议在两端同时配置。
+- tg-watchbot 用户管理页现在可以显示验证状态，并通过“重置验证（测试）”让指定非管理员用户重新完成真实 Turnstile + 算数题流程，无需删除用户或历史消息。
+
 ## 常用英文对照
 
 | 英文 | 中文说明 |
@@ -188,6 +196,7 @@ https://tg-watchbot-siteverify.example.workers.dev
 - Siteverify Worker 配置了 `SITEVERIFY_AUTH_TOKEN` 后，tg-watchbot 必须同时配置相同的 `TURNSTILE_VERIFY_AUTH_TOKEN`，否则验证会失败。
 - 预期 Hostname（主机名）填验证页面的 hostname，不是 Tunnel（安全隧道）的 hostname。
 - sitekey（站点公钥）可以公开；Turnstile secret 和 Siteverify 鉴权 Token 都不能公开。
+- “本地测试模式”只用于 loopback 和 Cloudflare 官方测试密钥，不会让老用户自动重新验证。需要用现有账号验收正式链路时，请在 tg-watchbot WebUI 的“用户管理”中点击该非管理员账号的“重置验证（测试）”。
 
 ## Cloudflare Tunnel（安全隧道）怎么填
 
