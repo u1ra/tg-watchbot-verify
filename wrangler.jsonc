@@ -1,6 +1,36 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "tg-watchbot-verify",
-  "pages_build_output_dir": "./public",
-  "compatibility_date": "2026-07-27"
+  "main": "./src/index.js",
+  "compatibility_date": "2026-07-27",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "workers_dev": true,
+  "preview_urls": true,
+  "keep_vars": true,
+  "vars": {
+    "TURNSTILE_EXPECTED_ACTION": "turnstile-spin-v1"
+  },
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "not_found_handling": "none",
+    "run_worker_first": [
+      "/verify/telegram",
+      "/api/verify/turnstile"
+    ]
+  },
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1,
+      "invocation_logs": true
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.01
+    }
+  }
 }

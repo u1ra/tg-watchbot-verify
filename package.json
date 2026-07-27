@@ -3,12 +3,30 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=22.0.0"
+  },
   "scripts": {
-    "dev": "wrangler pages dev public",
+    "dev": "wrangler dev",
     "test": "node --test",
-    "deploy": "wrangler pages deploy public"
+    "types": "wrangler types",
+    "deploy": "wrangler deploy"
   },
   "devDependencies": {
+    "@types/node": "^26.1.1",
     "wrangler": "^4.114.0"
+  },
+  "cloudflare": {
+    "bindings": {
+      "TG_WATCHBOT_ORIGIN": {
+        "description": "tg-watchbot 对外提供验证 API 的 HTTPS 根地址，不含末尾斜杠。"
+      },
+      "TURNSTILE_SITE_KEY": {
+        "description": "Cloudflare Turnstile 前端 sitekey，需允许本 Worker 的域名。"
+      },
+      "TURNSTILE_EXPECTED_ACTION": {
+        "description": "必须与 tg-watchbot 配置一致，默认 turnstile-spin-v1。"
+      }
+    }
   }
 }

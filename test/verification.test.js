@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { forwardVerification } from "../functions/api/verify/turnstile.js";
-import { onRequestGet } from "../functions/verify/telegram.js";
+import {
+  forwardVerification,
+  handleRequest,
+  handleVerificationPage,
+} from "../src/index.js";
 import {
   escapeHtml,
   isValidChallengeNonce,
@@ -29,12 +32,12 @@ test("HTML escaping neutralizes data attribute injection", () => {
 });
 
 test("verification page renders runtime configuration and security headers", async () => {
-  const response = await onRequestGet({
-    request: new Request(
+  const response = handleVerificationPage(
+    new Request(
       "https://verify.example.com/verify/telegram?nonce=abc_DEF-123",
     ),
     env,
-  });
+  );
   const html = await response.text();
 
   assert.equal(response.status, 200);
@@ -49,15 +52,56 @@ test("verification page renders runtime configuration and security headers", asy
 });
 
 test("verification page fails closed when configuration or nonce is invalid", async () => {
-  const response = await onRequestGet({
-    request: new Request(
+  const response = handleVerificationPage(
+    new Request(
       "https://verify.example.com/verify/telegram?nonce=invalid%2Bnonce",
     ),
     env,
-  });
+  );
 
   assert.equal(response.status, 503);
   assert.match(await response.text(), /验证入口已失效/);
+});
+
+test("Worker router handles dynamic methods and delegates static assets", async () => {
+  let assetRequest;
+  const workerEnv = {
+    ...env,
+    ASSETS: {
+      async fetch(request) {
+        assetRequest = request;
+        return new Response("static-home");
+      },
+    },
+  };
+
+  const staticResponse = await handleRequest(
+    new Request("https://verify.example.com/"),
+    workerEnv,
+  );
+  assert.equal(await staticResponse.text(), "static-home");
+  assert.equal(new URL(assetRequest.url).pathname, "/");
+
+  const methodResponse = await handleRequest(
+    new Request("https://verify.example.com/api/verify/turnstile"),
+    workerEnv,
+  );
+  assert.equal(methodResponse.status, 405);
+  assert.equal(methodResponse.headers.get("Allow"), "POST");
+  assert.deepEqual(await methodResponse.json(), {
+    ok: false,
+    error: "method-not-allowed",
+  });
+
+  const headResponse = await handleRequest(
+    new Request(
+      "https://verify.example.com/verify/telegram?nonce=abc_DEF-123",
+      { method: "HEAD" },
+    ),
+    workerEnv,
+  );
+  assert.equal(headResponse.status, 200);
+  assert.equal(await headResponse.text(), "");
 });
 
 test("proxy validates form and forwards canonical fields to tg-watchbot", async () => {
@@ -203,5 +247,41 @@ test("proxy sanitizes tg-watchbot response fields", async () => {
   assert.deepEqual(await response.json(), {
     ok: false,
     error: "turnstile-failed",
+  });
+});
+
+test("proxy rejects non-JSON and oversized upstream responses", async () => {
+  const makeRequest = () =>
+    new Request("https://verify.example.com/api/verify/turnstile", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: new URLSearchParams({
+        init_data: "valid",
+        nonce: "valid_nonce",
+        "cf-turnstile-response": "token",
+      }),
+    });
+
+  const nonJsonResponse = await forwardVerification(
+    makeRequest(),
+    env,
+    async () => new Response("not-json"),
+  );
+  assert.equal(nonJsonResponse.status, 502);
+
+  const oversizedResponse = await forwardVerification(
+    makeRequest(),
+    env,
+    async () =>
+      new Response(JSON.stringify({ ok: false, padding: "x".repeat(8_000) }), {
+        headers: { "Content-Type": "application/json" },
+      }),
+  );
+  assert.equal(oversizedResponse.status, 502);
+  assert.deepEqual(await oversizedResponse.json(), {
+    ok: false,
+    error: "verification-request-failed",
   });
 });

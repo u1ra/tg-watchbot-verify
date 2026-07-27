@@ -4,6 +4,3 @@ TG_WATCHBOT_ORIGIN="http://127.0.0.1:8765"
 
 # Cloudflare Turnstile 前端 sitekey（不是 secret）。
 TURNSTILE_SITE_KEY="1x00000000000000000000AA"
-
-# 必须与 tg-watchbot 中的 TURNSTILE_EXPECTED_ACTION 一致。
-TURNSTILE_EXPECTED_ACTION="turnstile-spin-v1"
