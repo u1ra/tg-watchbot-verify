@@ -5,11 +5,18 @@ import {
   verificationSecurityHeaders,
 } from "./verification-page.js";
 
-const UPSTREAM_PATH = "/api/verify/turnstile";
+const UPSTREAM_STATUS_PATH = "/api/verify/status";
+const UPSTREAM_TURNSTILE_PATH = "/api/verify/turnstile";
 const DEFAULT_ACTION = "turnstile-spin-v1";
 const MAX_REQUEST_BODY_BYTES = 40_000;
 const MAX_UPSTREAM_BODY_BYTES = 8_000;
 const UPSTREAM_TIMEOUT_MS = 10_000;
+const VERIFICATION_STATUSES = new Set([
+  "cooldown",
+  "pending_math",
+  "pending_turnstile",
+  "verified",
+]);
 
 function jsonResponse(body, status = 200, extraHeaders = {}) {
   return Response.json(body, {
@@ -77,7 +84,7 @@ async function readLimitedText(message, maxBytes) {
   }
 }
 
-function readAndValidateForm(bodyText) {
+function readAndValidateForm(bodyText, requireToken = true) {
   const form = new URLSearchParams(bodyText);
   const initData = form.get("init_data") || "";
   const nonce = form.get("nonce") || "";
@@ -87,17 +94,18 @@ function readAndValidateForm(bodyText) {
     !initData ||
     initData.length > 8192 ||
     !isValidChallengeNonce(nonce) ||
-    !token ||
+    (requireToken && !token) ||
     token.length > 2048
   ) {
     return null;
   }
 
-  return new URLSearchParams({
+  const canonical = new URLSearchParams({
     init_data: initData,
     nonce,
-    "cf-turnstile-response": token,
   });
+  if (requireToken) canonical.set("cf-turnstile-response", token);
+  return canonical;
 }
 
 export function handleVerificationPage(request, env) {
@@ -123,7 +131,13 @@ export function handleVerificationPage(request, env) {
   });
 }
 
-export async function forwardVerification(request, env, fetchImpl = fetch) {
+async function forwardVerificationRequest(
+  request,
+  env,
+  upstreamPath,
+  requireToken,
+  fetchImpl,
+) {
   const upstreamOrigin = normalizeUpstreamOrigin(env.TG_WATCHBOT_ORIGIN);
   if (!upstreamOrigin) {
     return jsonResponse(
@@ -148,13 +162,13 @@ export async function forwardVerification(request, env, fetchImpl = fetch) {
     return jsonResponse({ ok: false, error: "invalid-request" }, 400);
   }
 
-  const upstreamForm = readAndValidateForm(bodyText);
+  const upstreamForm = readAndValidateForm(bodyText, requireToken);
   if (!upstreamForm) {
     return jsonResponse({ ok: false, error: "invalid-request" }, 400);
   }
 
   try {
-    const upstream = await fetchImpl(`${upstreamOrigin}${UPSTREAM_PATH}`, {
+    const upstream = await fetchImpl(`${upstreamOrigin}${upstreamPath}`, {
       method: "POST",
       redirect: "manual",
       signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
@@ -193,6 +207,18 @@ export async function forwardVerification(request, env, fetchImpl = fetch) {
     if (typeof result.question_sent === "boolean") {
       sanitized.question_sent = result.question_sent;
     }
+    if (
+      typeof result.status === "string" &&
+      VERIFICATION_STATUSES.has(result.status)
+    ) {
+      sanitized.status = result.status;
+    }
+    if (
+      Number.isSafeInteger(result.retry_after) &&
+      result.retry_after >= 0
+    ) {
+      sanitized.retry_after = result.retry_after;
+    }
 
     const status =
       upstream.status >= 200 && upstream.status <= 599 ? upstream.status : 502;
@@ -211,6 +237,30 @@ export async function forwardVerification(request, env, fetchImpl = fetch) {
   }
 }
 
+export async function forwardVerification(request, env, fetchImpl = fetch) {
+  return forwardVerificationRequest(
+    request,
+    env,
+    UPSTREAM_TURNSTILE_PATH,
+    true,
+    fetchImpl,
+  );
+}
+
+export async function forwardVerificationStatus(
+  request,
+  env,
+  fetchImpl = fetch,
+) {
+  return forwardVerificationRequest(
+    request,
+    env,
+    UPSTREAM_STATUS_PATH,
+    false,
+    fetchImpl,
+  );
+}
+
 export async function handleRequest(request, env) {
   const { pathname } = new URL(request.url);
 
@@ -226,6 +276,13 @@ export async function handleRequest(request, env) {
       return methodNotAllowed(["POST"]);
     }
     return forwardVerification(request, env);
+  }
+
+  if (pathname === "/api/verify/status") {
+    if (request.method !== "POST") {
+      return methodNotAllowed(["POST"]);
+    }
+    return forwardVerificationStatus(request, env);
   }
 
   if (!env.ASSETS || typeof env.ASSETS.fetch !== "function") {

@@ -62,7 +62,7 @@ export function renderVerificationPage({
   <link rel="stylesheet" href="/assets/verify.css?v=20260727">
   <script src="https://telegram.org/js/telegram-web-app.js" defer></script>
   <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" defer></script>
-  <script src="/assets/verify.js" defer></script>
+  <script src="/assets/verify.js?v=20260728" defer></script>
 </head>
 <body>
   <div class="sky" aria-hidden="true">

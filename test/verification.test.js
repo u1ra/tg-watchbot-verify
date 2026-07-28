@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import {
   forwardVerification,
+  forwardVerificationStatus,
   handleRequest,
   handleVerificationPage,
 } from "../src/index.js";
@@ -44,6 +46,7 @@ test("verification page renders runtime configuration and security headers", asy
   assert.match(html, /data-nonce="abc_DEF-123"/);
   assert.match(html, /data-action="turnstile-spin-v1"/);
   assert.match(html, /data-sitekey="1x00000000000000000000AA"/);
+  assert.match(html, /verify\.js\?v=20260728/);
   assert.equal(response.headers.get("Cache-Control"), "no-store, max-age=0");
   assert.match(
     response.headers.get("Content-Security-Policy"),
@@ -93,6 +96,13 @@ test("Worker router handles dynamic methods and delegates static assets", async 
     error: "method-not-allowed",
   });
 
+  const statusMethodResponse = await handleRequest(
+    new Request("https://verify.example.com/api/verify/status"),
+    workerEnv,
+  );
+  assert.equal(statusMethodResponse.status, 405);
+  assert.equal(statusMethodResponse.headers.get("Allow"), "POST");
+
   const headResponse = await handleRequest(
     new Request(
       "https://verify.example.com/verify/telegram?nonce=abc_DEF-123",
@@ -140,6 +150,93 @@ test("proxy validates form and forwards canonical fields to tg-watchbot", async 
   assert.equal(forwarded.get("nonce"), "abc_DEF-123");
   assert.equal(forwarded.get("cf-turnstile-response"), "turnstile-token");
   assert.equal(forwarded.has("ignored"), false);
+});
+
+test("status proxy forwards signed identity fields without requiring a Turnstile token", async () => {
+  let upstreamRequest;
+  const request = new Request(
+    "https://verify.example.com/api/verify/status",
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
+      },
+      body: new URLSearchParams({
+        init_data: "query_id=123&user=%7B%22id%22%3A1%7D",
+        nonce: "abc_DEF-123",
+        ignored: "not-forwarded",
+      }),
+    },
+  );
+  const response = await forwardVerificationStatus(
+    request,
+    env,
+    async (url, init) => {
+      upstreamRequest = { url, init };
+      return Response.json({
+        ok: true,
+        status: "verified",
+        secret_debug_value: "must-not-leak",
+      });
+    },
+  );
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    ok: true,
+    status: "verified",
+  });
+  assert.equal(
+    upstreamRequest.url,
+    "https://bot.example.com/api/verify/status",
+  );
+  const forwarded = new URLSearchParams(upstreamRequest.init.body);
+  assert.equal(forwarded.get("init_data"), "query_id=123&user=%7B%22id%22%3A1%7D");
+  assert.equal(forwarded.get("nonce"), "abc_DEF-123");
+  assert.equal(forwarded.has("cf-turnstile-response"), false);
+  assert.equal(forwarded.has("ignored"), false);
+});
+
+test("status proxy only returns allowlisted states and safe scalar fields", async () => {
+  const makeRequest = () =>
+    new Request("https://verify.example.com/api/verify/status", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: new URLSearchParams({
+        init_data: "valid",
+        nonce: "valid_nonce",
+      }),
+    });
+
+  const cooldown = await forwardVerificationStatus(
+    makeRequest(),
+    env,
+    async () =>
+      Response.json({
+        ok: true,
+        status: "cooldown",
+        retry_after: 42,
+      }),
+  );
+  assert.deepEqual(await cooldown.json(), {
+    ok: true,
+    status: "cooldown",
+    retry_after: 42,
+  });
+
+  const unexpected = await forwardVerificationStatus(
+    makeRequest(),
+    env,
+    async () =>
+      Response.json({
+        ok: true,
+        status: "admin",
+        retry_after: "42",
+      }),
+  );
+  assert.deepEqual(await unexpected.json(), { ok: true });
 });
 
 test("proxy rejects malformed and oversized input before fetching", async () => {
@@ -284,4 +381,17 @@ test("proxy rejects non-JSON and oversized upstream responses", async () => {
     ok: false,
     error: "verification-request-failed",
   });
+});
+
+test("verification frontend preflights status before rendering Turnstile", () => {
+  const source = readFileSync(
+    new URL("../public/assets/verify.js", import.meta.url),
+    "utf8",
+  );
+
+  assert.match(source, /fetch\("\/api\/verify\/status"/);
+  assert.match(source, /result\.status === "verified"/);
+  assert.match(source, /result\.status === "pending_math"/);
+  assert.match(source, /result\.status !== "pending_turnstile"/);
+  assert.match(source, /\n  preflight\(\);\n\}\)\(\);/);
 });

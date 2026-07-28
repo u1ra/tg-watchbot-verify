@@ -116,6 +116,8 @@ openssl rand -hex 32
    打开验证页 → Turnstile 正常显示 → 通过后机器人发来算数题 → 答对即完成
    ```
 
+   已认证用户误点历史验证按钮时，页面应显示“你已经完成认证”，不再加载 Turnstile，并自动返回 Telegram。
+
    如果验证页返回 `502`：九成是验证页面 Worker 连不上 tg-watchbot，检查 Tunnel 地址、端口和 Docker 网络（见下）。
 
 ## Tunnel 注意事项
@@ -178,6 +180,12 @@ wrangler.jsonc             验证页面 Worker 配置
 - Turnstile 能挡大部分机器人，但不是百分之百，所以服务端还会二次核对 token、hostname 和 action
 
 ## 更新日志
+
+**2026-07-28**
+
+- 验证页面新增服务端状态预检：只有有效的待验证会话才渲染 Turnstile。
+- 已认证用户或已进入算数题阶段的用户误点历史按钮时，页面直接提示当前状态并自动返回 Telegram。
+- 新增 `/api/verify/status` 安全代理，只转发 Telegram `initData` 和 nonce，并过滤上游响应字段。
 
 **2026-07-27**
 

@@ -118,6 +118,108 @@
     );
   }
 
+  function finishWithoutWidget({
+    kind,
+    title,
+    detail,
+    intro,
+    progress,
+    closeAfter = 0,
+  }) {
+    elements.loading.hidden = true;
+    elements.stage.hidden = true;
+    elements.intro.textContent = intro;
+    if (progress === "pending_math" || progress === "verified") {
+      elements.stepTurnstile.classList.remove("is-active");
+      elements.stepTurnstile.classList.add("is-complete");
+      elements.stepMath.classList.add(
+        progress === "verified" ? "is-complete" : "is-active",
+      );
+    }
+    setStatus(kind, title, detail);
+    showActions();
+    elements.retry.hidden = true;
+    if (kind === "success" && tg && tg.HapticFeedback) {
+      tg.HapticFeedback.notificationOccurred("success");
+    }
+    if (closeAfter > 0) window.setTimeout(closeMiniApp, closeAfter);
+  }
+
+  async function preflight() {
+    setStatus("loading", "正在确认认证状态", "请稍候，不要关闭此页面");
+    const body = new URLSearchParams({
+      init_data: tg.initData,
+      nonce,
+    });
+    try {
+      const response = await fetch("/api/verify/status", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
+        },
+        body: body.toString(),
+      });
+      const result = await response.json();
+      if (!response.ok || result.ok !== true) {
+        const error = new Error("verification-preflight-failed");
+        error.code = result.error || "verification-request-failed";
+        throw error;
+      }
+      if (result.status === "verified") {
+        finishWithoutWidget({
+          kind: "success",
+          title: "你已经完成认证",
+          detail: "无需再次验证，即将返回 Telegram",
+          intro: "这个历史验证入口已经完成使命啦，无需重复操作。",
+          progress: "verified",
+          closeAfter: 1400,
+        });
+        return;
+      }
+      if (result.status === "pending_math") {
+        finishWithoutWidget({
+          kind: "success",
+          title: "第一阶段已经通过",
+          detail: "请返回 Telegram 回答机器人发送的算数题",
+          intro: "Cloudflare 验证已经完成，接下来只需在 Telegram 完成最后一步。",
+          progress: "pending_math",
+          closeAfter: 2400,
+        });
+        return;
+      }
+      if (result.status === "cooldown") {
+        finishWithoutWidget({
+          kind: "error",
+          title: "验证正在冷却",
+          detail: `请约 ${result.retry_after || 1} 秒后重新获取验证入口`,
+          intro: "连续验证失败次数较多，请稍后再试。",
+        });
+        return;
+      }
+      if (result.status !== "pending_turnstile") {
+        const error = new Error("verification-preflight-failed");
+        error.code = "verification-request-failed";
+        throw error;
+      }
+      renderWidget();
+    } catch (error) {
+      const [title, detail] = errorMessage(
+        error.code || "verification-request-failed",
+      );
+      finishWithoutWidget({
+        kind: "error",
+        title,
+        detail,
+        intro: "当前入口无法继续验证，请返回 Telegram 后重试。",
+      });
+      if (tg && tg.HapticFeedback) {
+        tg.HapticFeedback.notificationOccurred("error");
+      }
+    }
+  }
+
   async function submitToken(token) {
     if (state.submitting) return;
     if (!tg || !tg.initData) {
@@ -267,5 +369,5 @@
     return;
   }
 
-  renderWidget();
+  preflight();
 })();
