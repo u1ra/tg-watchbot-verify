@@ -118,7 +118,7 @@ openssl rand -hex 32
 
    已认证用户误点历史验证按钮时，页面应显示“你已经完成认证”，不再加载 Turnstile，并自动返回 Telegram。
 
-   如果验证页返回 `502`：九成是验证页面 Worker 连不上 tg-watchbot，检查 Tunnel 地址、端口和 Docker 网络（见下）。
+   如果验证页返回 `502`：报错是 `verification-request-failed` → Tunnel 路径漏了 `/api/verify/status`，按「Tunnel 的路径放行规则」改；其他 `502` 多半是验证页面 Worker 连不上 tg-watchbot，检查 Tunnel 地址、端口和 Docker 网络（见下）。
 
 ## Tunnel 注意事项
 
@@ -132,10 +132,45 @@ https://bot-api.example.com → Cloudflare Tunnel → http://127.0.0.1:8765
 
 如果 cloudflared 跑在 Docker 里：容器内的 `127.0.0.1` 是容器自己，不是宿主机。三选一解决：用 host 网络、填 `host.docker.internal`、或让 cloudflared 和 tg-watchbot 进同一个 Docker 网络。
 
+### Tunnel 的路径放行规则
+
+如果你在 Tunnel 的 Public Hostname 里配了**路径匹配**（不是放行整个域名），路径必须同时覆盖这两个，缺一不可：
+
+```text
+/api/verify/turnstile
+/api/verify/status
+```
+
+直接把路径正则改成：
+
+```text
+^/api/verify/(turnstile|status)$
+```
+
+指向的本地服务不变（`http://127.0.0.1:8765`）。
+
+只放行 `turnstile`、漏了 `status` 的话，验证页会报 `502 verification-request-failed`——status 请求被 Tunnel 的默认规则 404 掉，Worker 再转成 502。这**不是** tg-watchbot 后端、Docker 或 WebUI 登录保护的问题，别去折腾它们。
+
+改这个配置**不在 VPS 上**：VPS 里只有 cloudflared 的 connector token，改不了远程 ingress。去 Cloudflare 控制台改：**Zero Trust → Networks → Tunnels → 你的 Tunnel → Public Hostname → 编辑路径**。
+
+两个「别顺手」：
+
+- 不要关 WebUI 登录保护
+- 不要把 8765 对公网开放
+
+改完在任意一台能上网的机器上验证：
+
+```bash
+curl -i https://bot-api.example.com/api/verify/status
+```
+
+返回 `HTTP 401` + `invalid-telegram-session` 就是通了——这是缺参数的正常拒绝，不是报错。
+
 ## 常见填错清单
 
 部署完不通，先对照这张表自查：
 
+- Tunnel 的 Public Hostname 路径只放行了 `/api/verify/turnstile`，漏了 `/api/verify/status`（症状：验证页报 `502 verification-request-failed`）
 - 验证页面地址和 Siteverify 地址填成了同一个
 - `TG_WATCHBOT_ORIGIN` 填了 VPS IP 或 `127.0.0.1`
 - 「预期 Hostname」填了 Tunnel 的域名
@@ -186,6 +221,7 @@ wrangler.jsonc             验证页面 Worker 配置
 - 验证页面新增服务端状态预检：只有有效的待验证会话才渲染 Turnstile。
 - 已认证用户或已进入算数题阶段的用户误点历史按钮时，页面直接提示当前状态并自动返回 Telegram。
 - 新增 `/api/verify/status` 安全代理，只转发 Telegram `initData` 和 nonce，并过滤上游响应字段。
+- 部署注意：Tunnel 的 Public Hostname 若配置了路径匹配，需同时放行 `/api/verify/turnstile` 和 `/api/verify/status`（如 `^/api/verify/(turnstile|status)$`），否则验证页报 `502 verification-request-failed`。
 
 **2026-07-27**
 
